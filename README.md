@@ -30,7 +30,7 @@
 
 ## ✨ 特性
 
-- 🚀 **快**：Z-Image Turbo 8 步蒸馏，4090 上热身单张 ~4.7s
+- 🚀 **快**：Z-Image Turbo 8 步蒸馏，4090 上热身单张 ~4.8s（[bench 实测](docs/BENCHMARK.md)）
 - 🔌 **OpenAI 兼容**：`POST /v1/images/generations`，返回 `b64_json`；支持 `seed / steps / cfg_scale / sampler / scheduler / negative_prompt`
 - 🐳 **全容器化**：一个容器 = xOllama 运行时 + opencoti 推理引擎，`--restart unless-stopped` 常驻
 - 🔁 **幂等部署**：下载/校验/装配/构建四部曲，每步可重入，克隆仓库即可在新机器复现

@@ -1,0 +1,128 @@
+<div align="center">
+
+# 🎨 xollama-z-image
+
+**本地 Docker 化的 Z-Image Turbo 文生图服务**
+
+*Self-hosted Z-Image Turbo text-to-image service — xOllama + opencoti engine, OpenAI-compatible API, idempotent one-key deployment.*
+
+[![CI](https://github.com/wangqiqi/xollama-z-image/actions/workflows/ci.yml/badge.svg)](https://github.com/wangqiqi/xollama-z-image/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%2B%20NVIDIA%20GPU-blue)](#-要求)
+[![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)](#-快速开始)
+
+</div>
+
+---
+
+> ⚡ **RTX 4090 实测：1024×1024 单张 ≈ 4.7 秒**（8 步蒸馏，模型热身后），显存占用 ≈ 7.7 GiB
+
+<div align="center">
+
+| 雪地赤狐 · 写实摄影 | 赛博霓虹街 · 中文招牌 | 高山湖泊 · 风光摄影 |
+|---|---|---|
+| ![雪地赤狐](docs/images/sample-fox.png) | ![霓虹街](docs/images/gallery/neon-city.png) | ![高山湖泊](docs/images/gallery/mount-lake.png) |
+| `telephoto shot, ultra detailed` | `neon-lit cyberpunk city street after rain` | `crystal alpine lake at sunrise` |
+
+*以上图片均由本服务实际生成（1024×1024）——包括中文霓虹招牌的文字渲染。*
+
+</div>
+
+## ✨ 特性
+
+- 🚀 **快**：Z-Image Turbo 8 步蒸馏，4090 上热身单张 ~4.7s
+- 🔌 **OpenAI 兼容**：`POST /v1/images/generations`，返回 `b64_json`；支持 `seed / steps / cfg_scale / sampler / scheduler / negative_prompt`
+- 🐳 **全容器化**：一个容器 = xOllama 运行时 + opencoti 推理引擎，`--restart unless-stopped` 常驻
+- 🔁 **幂等部署**：下载/校验/装配/构建四部曲，每步可重入，克隆仓库即可在新机器复现
+- 🇨🇳 **国内网络友好**：模型走 ModelScope 加速、GitHub 经代理断点续传、Docker 镜像源全被墙也有本地构建兜底（[踩坑实录](docs/TROUBLESHOOTING.md)）
+- 🩺 **自检内建**：`doctor` 环境体检（含驱动一致性检测）、`test-gen` 出图自检、CI 三岗静态检查
+- 📦 **附加能力**：同引擎还支持图片编辑 / TTS / 语音转写 / 文生视频（[API 文档](docs/API.md)）
+
+## 🚀 快速开始
+
+```bash
+git clone https://github.com/wangqiqi/xollama-z-image.git && cd xollama-z-image
+cp .env.example .env          # 按机器修改（代理/端口/GPU 模式）
+./onekey_start.sh             # 进入交互菜单；或按下面四步走
+```
+
+```bash
+./onekey_start.sh doctor      # ① 环境体检
+./onekey_start.sh deploy      # ② 全量部署（幂等，~20GB 磁盘空间）
+./onekey_start.sh start       # ③ 启动（GPU 透传自动探测）
+./onekey_start.sh test-gen    # ④ 出图验收
+```
+
+完成。业务侧接入：
+
+```bash
+curl http://localhost:22434/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -d '{"model": "mannix/z-image:turbo", "prompt": "a lighthouse at dusk", "size": "1024x1024"}'
+```
+
+## 🎛️ onekey 命令一览
+
+| 命令 | 作用 |
+|---|---|
+| `doctor` | 环境体检（Docker / GPU / 驱动一致性 / 代理 / 磁盘 / 端口） |
+| `deploy` | 全量部署四部曲（下载运行时 → 下载模型 → 装配 → 构建镜像） |
+| `start` / `stop` / `restart` / `status` / `logs` | 服务运维（全部幂等） |
+| `test-gen [prompt]` | 出图自检，保存到 `output/` |
+| `url` | 打印给上层业务的接入地址 |
+| `fetch-runtime` / `fetch-model` / `assemble` / `build-image` | 单步执行 |
+
+## ⚙️ 配置（.env）
+
+```bash
+cp .env.example .env    # 每台机器一次；.env 不入库
+```
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `XO_PROXY` | `http://127.0.0.1:7897` | 下载代理（空值 = 直连；海外机器建议留空） |
+| `XO_XOLLAMA_VERSION` | `v0.40.19-xollama.1` | 钉死的运行时版本 |
+| `XO_PORT` | `22434` | 宿主端口（唯一需要避让冲突的端口） |
+| `XO_GPU_MODE` | `auto` | `auto \| cdi \| gpus \| manual \| none`，自动探测降级 |
+| `XO_BASE_IMAGE` | Debian 12 系 | Dockerfile 基底 |
+
+优先级：**环境变量 > .env > 内置默认值**。完整清单见 [.env.example](.env.example)。
+
+## ✅ 测试验证
+
+部署完成后按 [docs/VERIFICATION.md](docs/VERIFICATION.md) 验收清单逐项检查（环境体检 → 幂等部署 → 服务健康 → 出图 → 脱敏审计），CI 在每次 push/PR 时跑静态三岗（`bash -n` / `shellcheck` / 入口冒烟）。
+
+## 📚 文档
+
+| 文档 | 内容 |
+|---|---|
+| [部署与复现指南](docs/DEPLOY.md) | 架构图、每步从哪下载、怎么校验、配置详解 |
+| [API 用法](docs/API.md) | 参数表、curl/Python 示例、容器间接入、其他媒体接口 |
+| [踩坑实录](docs/TROUBLESHOOTING.md) | 国内镜像源路线实测表、驱动部分升级、CDI 失效、下载停滞应对 |
+| [验收清单](docs/VERIFICATION.md) | 五步验收流程与通过标准 |
+
+## 📋 要求
+
+- Linux x86_64 + NVIDIA GPU（**≥10GiB 显存**；4090 24GiB 为验证平台）
+- Docker 25+、`curl`、`zstd`、`python3`
+- 国内网络建议配代理（仅用于 GitHub Release 下载；模型走 ModelScope 直连即可）
+
+## 🙏 Credits
+
+| 组件 | 来源 | 许可 |
+|---|---|---|
+| Z-Image-Turbo 模型权重 | [Alibaba Tongyi Lab](https://huggingface.co/Comfy-Org/z_image_turbo)（GGUF: [leejet](https://huggingface.co/leejet/Z-Image-Turbo-GGUF)，编码器: [unsloth](https://huggingface.co/unsloth/Qwen3-4B-GGUF)） | Apache-2.0 |
+| xOllama 运行时 + opencoti 引擎 | [mann1x/xollama](https://github.com/mann1x/xollama) | MIT |
+| 模型分发加速 | ModelScope / ollama.com | - |
+
+> 本项目是与上述上游无关的独立部署方案；与官方 Ollama 不兼容（官方图像生成目前仅支持 macOS，Linux 路线见 [踩坑实录](docs/TROUBLESHOOTING.md)）。
+
+## License
+
+[MIT](LICENSE)（代码）；模型权重遵循上游 Apache-2.0。
+
+<div align="center">
+
+**如果对你有用，欢迎 ⭐ Star**
+
+</div>

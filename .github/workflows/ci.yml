@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    name: bash 语法检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n 全量脚本
+        run: |
+          fails=0
+          for f in onekey_start.sh scripts/*.sh; do
+            echo "::group::bash -n $f"
+            bash -n "$f" || fails=$((fails + 1))
+            echo "::endgroup::"
+          done
+          exit "$fails"
+
+  lint:
+    name: shellcheck（error 级门槛）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck -S error
+        run: shellcheck -S error onekey_start.sh scripts/*.sh
+
+  smoke:
+    name: 入口冒烟（无 Docker/GPU 依赖）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: help 子命令可用
+        run: ./onekey_start.sh help | grep -q "一键运维"
+      - name: 配置加载（.env 缺省 → 内置默认值）
+        run: |
+          bash -c 'ONEKEY_NO_EXEC=1 source onekey_start.sh
+                   [ "${XO_PORT:-}" = "22434" ] || { echo "默认端口异常: $XO_PORT"; exit 1; }
+                   [ -n "$XO_XOLLAMA_VERSION" ] || { echo "版本钉死缺失"; exit 1; }'
+      - name: 未知命令返回非零
+        run: |
+          if ./onekey_start.sh no-such-cmd 2>/dev/null; then
+            echo "未知命令竟然返回 0"; exit 1
+          fi

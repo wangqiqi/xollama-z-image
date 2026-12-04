@@ -1,0 +1,39 @@
+# ── 大文件 / 可再生产物：不入库，克隆后用 onekey_start.sh 重新拉取/构建 ──
+
+# GitHub Release 运行时包（~2.75GB）
+dist/
+
+# 模型源文件（~5.96GB）
+model-files/
+
+# xollama 数据目录（模型 blob 装配结果，可由脚本重建，~6GB）
+ollama-data/
+
+# 运行时包解压产物（由 dist/ 再解压）
+build/base/
+build/opencoti/
+
+# 临时工具链/归档
+build/*.tar.gz
+
+# 生图结果（可重新生成）
+output/
+
+# 根目录零散图片（docs/images/ 下的文档样图除外）
+/*.png
+
+# ── 本机个性化配置 ──
+configs/local.sh
+
+# ── 运行时杂项 ──
+logs/
+*.log
+vae_parts/
+tmp/
+.DS_Store
+
+# 监控原型素材：由 scripts/gen-monitor-images.sh 一键再生（可再生原则）
+原型/assets/
+
+# ── 机器本地配置（模板 .env.example 入库）──
+.env

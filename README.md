@@ -15,7 +15,7 @@
 
 ---
 
-> ⚡ **RTX 4090 实测：1024×1024 单张 ≈ 4.7 秒**（8 步蒸馏，模型热身后），显存占用 ≈ 7.7 GiB
+> ⚡ **RTX 4090 实测：1024×1024 单张 ≈ 4.8 秒**（8 步蒸馏，模型热身后），显存峰值 ≈ 8.4 GiB —— [Benchmark 详见 docs/BENCHMARK.md](docs/BENCHMARK.md)
 
 <div align="center">
 
@@ -103,9 +103,28 @@ cp .env.example .env    # 每台机器一次；.env 不入库
 
 ## 📋 要求
 
-- Linux x86_64 + NVIDIA GPU（**≥10GiB 显存**；4090 24GiB 为验证平台）
-- Docker 25+、`curl`、`zstd`、`python3`
-- 国内网络建议配代理（仅用于 GitHub Release 下载；模型走 ModelScope 直连即可）
+| 资源 | 最低 | 推荐（验证平台） |
+|---|---|---|
+| GPU 显存 | 12 GiB（1024×1024 @ 8 steps） | 24 GiB（RTX 4090） |
+| 系统内存 | 4 GiB | 8 GiB |
+| 磁盘（全量部署） | 20 GiB | 25 GiB+ |
+| 软件 | Docker 25+、curl、zstd、python3 | - |
+| 网络 | 可达 ModelScope 或 ollama.com；GitHub Release 下载建议走代理 | - |
+
+平台要求 Linux x86_64 + NVIDIA GPU。国内网络建议配代理（仅 GitHub Release 下载需要；模型走 ModelScope 直连即可）。
+
+## 📊 Benchmark
+
+RTX 4090 实测（完整数据与复现方法见 [docs/BENCHMARK.md](docs/BENCHMARK.md)）：
+
+| 分辨率 | steps | 稳态耗时 | 显存峰值 |
+|---|---|---|---|
+| 512×512 | 8 | **1.0 s** | 7.5 GiB |
+| 768×768 | 8 | **2.2 s** | 11.1 GiB |
+| 1024×1024（推荐） | 8 | **4.8 s** | 8.4 GiB |
+| 1024×1024 | 32 | 16.9 s | 14.1 GiB |
+
+官方参照：RTX 3090 同模型 1024×1024 ≈ 36 s/张（[mannix 媒体文档](https://github.com/mann1x/xollama/blob/dev/docs/xollama/media.mdx)）。其他显卡欢迎按文档方法测量后 PR。
 
 ## 🙏 Credits
 

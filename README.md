@@ -119,7 +119,7 @@ cp .env.example .env    # 每台机器一次；.env 不入库
 
 ## License
 
-[MIT](LICENSE)（代码）；模型权重遵循上游 Apache-2.0。
+代码以 [MIT](LICENSE) 许可发布。第三方组件遵循其自身许可：Z-Image-Turbo 模型权重（含 GGUF 与文本编码器）为 **Apache-2.0**（Alibaba Tongyi Lab / leejet / unsloth）；xOllama 运行时与 opencoti 引擎为 **MIT**（mann1x）。
 
 <div align="center">
 

@@ -36,7 +36,7 @@
 - 🔁 **幂等部署**：下载/校验/装配/构建四部曲，每步可重入，克隆仓库即可在新机器复现
 - 🇨🇳 **国内网络友好**：模型走 ModelScope 加速、GitHub 经代理断点续传、Docker 镜像源全被墙也有本地构建兜底（[踩坑实录](docs/TROUBLESHOOTING.md)）
 - 🩺 **自检内建**：`doctor` 环境体检（含驱动一致性检测）、`test-gen` 出图自检、CI 三岗静态检查
-- 🖼️ **画图前端**：可选的单文件 Web UI（[web/index.html](web/index.html)），零依赖离线可用，点选参数直接出图、seed 复现、一键下载
+- 🖼️ **画图前端**：可选的单文件 Web UI（[web/index.html](web/index.html)），`./onekey_start.sh web` 一键启动；点选参数直接出图、seed 复现、一键下载
 - 📦 **附加能力**：同引擎还支持图片编辑 / TTS / 语音转写 / 文生视频（[API 文档](docs/API.md)）
 
 ## 🚀 快速开始
@@ -62,11 +62,11 @@ curl http://localhost:22434/v1/images/generations \
   -d '{"model": "mannix/z-image:turbo", "prompt": "a lighthouse at dusk", "size": "1024x1024"}'
 ```
 
-不想写代码？起一个本地画图前端（可选）：
+不想写代码？一条命令起本地画图前端（可选）：
 
 ```bash
-python3 -m http.server 22435 --directory web
-# 浏览器打开 http://localhost:22435 —— 填提示词、点「生成」即可
+./onekey_start.sh web          # 浏览器打开 http://localhost:22435
+./onekey_start.sh web-stop     # 不用时停掉
 ```
 
 ## 🎛️ onekey 命令一览
@@ -77,6 +77,7 @@ python3 -m http.server 22435 --directory web
 | `deploy` | 全量部署四部曲（下载运行时 → 下载模型 → 装配 → 构建镜像） |
 | `start` / `stop` / `restart` / `status` / `logs` | 服务运维（全部幂等） |
 | `test-gen [prompt]` | 出图自检，保存到 `output/` |
+| `web` / `web-stop` | 画图前端启动/停止（默认端口 22435） |
 | `url` | 打印给上层业务的接入地址 |
 | `fetch-runtime` / `fetch-model` / `assemble` / `build-image` | 单步执行 |
 
@@ -91,6 +92,7 @@ cp .env.example .env    # 每台机器一次；.env 不入库
 | `XO_PROXY` | `http://127.0.0.1:7897` | 下载代理（空值 = 直连；海外机器建议留空） |
 | `XO_XOLLAMA_VERSION` | `v0.40.19-xollama.1` | 钉死的运行时版本 |
 | `XO_PORT` | `22434` | 宿主端口（唯一需要避让冲突的端口） |
+| `XO_WEB_PORT` | `22435` | 画图前端端口 |
 | `XO_GPU_MODE` | `auto` | `auto \| cdi \| gpus \| manual \| none`，自动探测降级 |
 | `XO_BASE_IMAGE` | Debian 12 系 | Dockerfile 基底 |
 

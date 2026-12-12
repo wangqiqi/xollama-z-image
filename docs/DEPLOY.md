@@ -90,6 +90,7 @@ cp .env.example .env   # 然后按机器修改
 | `XO_PROXY` | `http://127.0.0.1:7897` | 下载代理；设为空字符串走直连 |
 | `XO_XOLLAMA_VERSION` | `v0.40.19-xollama.1` | 钉死的运行时版本 |
 | `XO_PORT` | `22434` | 宿主端口 |
+| `XO_WEB_PORT` | `22435` | 画图前端端口（`./onekey_start.sh web`） |
 | `XO_GPU_MODE` | `auto` | GPU 透传方式 |
 | `XO_BASE_IMAGE` | `docker.1ms.run/pgvector/pgvector:pg16` | Dockerfile 基底 |
 | `XO_MODEL` | `mannix/z-image:turbo` | 生图测试用的模型名 |
@@ -97,10 +98,11 @@ cp .env.example .env   # 然后按机器修改
 ## 每日运维
 
 ```bash
-./onekey_start.sh status     # 容器/模型/显存/端口一览
+./onekey_start.sh status     # 容器/模型/显存/前端/端口一览
 ./onekey_start.sh logs       # 跟踪日志
 ./onekey_start.sh restart    # 重启（幂等）
 ./onekey_start.sh test-gen   # 出图自检
+./onekey_start.sh web        # 画图前端（http://localhost:22435）
 ```
 
 升级模型/运行时：改 `.env` 里的版本号或跑 `./onekey_start.sh fetch-model --refresh` 刷新 manifest 快照，然后重跑 `deploy` + `restart`。

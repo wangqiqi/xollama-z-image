@@ -2,6 +2,17 @@
 
 所有显著变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.1.0] - 2026-12-12
+
+### 新增
+
+- 🖼️ **onekey 画图前端子命令**：`./onekey_start.sh web` 一键后台启动（幂等，含端口冲突检测与就绪等待）、`web-stop` 停止（pidfile + 按端口兜底清理）；交互菜单新增「画图前端」项；`status` / `url` 输出集成前端地址
+- ⚙️ 新增配置项 `XO_WEB_PORT`（默认 `22435`），纳入三层配置体系（环境变量 > .env > 内置默认值）
+
+### 文档
+
+- README / DEPLOY / VERIFICATION / API 同步画图前端用法；验收清单新增画图前端验收节；CI 冒烟增加 `web` 帮助文本断言
+
 ## [v1.0.0] - 2026-12-12
 
 首个正式版本。

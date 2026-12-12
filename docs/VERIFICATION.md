@@ -1,7 +1,7 @@
 # 测试验证流程（部署验收清单）
 
 本文是本项目实际执行过的验收流程。在**任何一台新机器**上完成部署后，按此清单逐项验证。
-前四步的自动化入口：`./onekey_start.sh doctor` / `deploy` / `start` / `test-gen`。
+前四步的自动化入口：`./onekey_start.sh doctor` / `deploy` / `start` / `test-gen`。可选前端验收见第 5 节。
 
 ## 1. 环境体检（部署前）
 
@@ -62,7 +62,23 @@
 | 4.3 | 图片完整 | PNG ≥ 500KB，可正常打开 |
 | 4.4 | 显存 | 峰值 < 16GiB（4090 实测 7.7GiB；wan2.2 等视频模型另计） |
 
-## 5. 脱敏审计（每次公开推送前）
+## 5. 画图前端（可选）
+
+```bash
+./onekey_start.sh web && ./onekey_start.sh status
+```
+
+| # | 验收项 | 通过标准 |
+|---|---|---|
+| 5.1 | 前端启动 | 命令输出 `画图前端就绪`，打印本机与局域网地址 |
+| 5.2 | 页面可访问 | 浏览器打开 `http://localhost:${XO_WEB_PORT}`，右上角显示「在线 · 版本号」 |
+| 5.3 | 端到端出图 | 填提示词点「生成」，出图并显示 seed/耗时（热身后 1024² ≤ 30s） |
+| 5.4 | 启动幂等 | 重跑 `web` → "已在运行，跳过" |
+| 5.5 | 停止 | `web-stop` 后端口释放，`status` 显示"未运行" |
+
+> 前端为纯静态页（`web/index.html`），由 `python3 -m http.server` 挂起；浏览器直连 `${XO_PORT}` 的 API（xOllama 默认放行 localhost 来源，无需额外配置）。
+
+## 6. 脱敏审计（每次公开推送前）
 
 ```bash
 for pat in "jwzhou" "192\.168" "password\|passwd" "token" "secret"; do
@@ -73,7 +89,7 @@ done
 通过标准：全部无命中（`api_key="xollama"` 占位符与 Docker 网关常量 `172.17.0.1` 豁免）。
 机器个性化值只允许存在于 gitignored 的 `.env` 与未跟踪的运行数据目录。
 
-## 6. CI 说明
+## 7. CI 说明
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 在 push/PR 时运行三个 job：
 

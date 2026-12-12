@@ -2,6 +2,8 @@
 
 xOllama 在端口 **22434** 上提供 OpenAI 兼容 API（注意不是官方 Ollama 的 11434）。任何 API key 都被接受（未设置鉴权时），填 `xollama` 即可。
 
+> 不想写代码？`./onekey_start.sh web` 启动画图前端（默认 http://localhost:22435），浏览器里点选参数直接出图。
+
 ## 生图
 
 ### curl

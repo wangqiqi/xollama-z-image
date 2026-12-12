@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# xollama-z-image 一键运维入口：环境体检 / 全量部署 / 服务启停 / 出图自检
+# xollama-z-image 一键运维入口：环境体检 / 全量部署 / 服务启停 / 出图自检 / 画图前端
 # 用法: ./onekey_start.sh [doctor|deploy|fetch-runtime|fetch-model|assemble|build-image|
-#                           start|stop|restart|status|logs|test-gen|url|help]
+#                           start|stop|restart|status|logs|test-gen|url|
+#                           web|web-stop|help]
 #       无参数进入交互菜单
 set -euo pipefail
 
@@ -9,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 # ── 配置：.env（gitignored，机器本地）→ 环境变量覆盖；tracked 文件零字面路径 ──
-_env_keys="XO_PROXY XO_XOLLAMA_VERSION XO_BASE_IMAGE XO_IMAGE XO_CONTAINER XO_PORT XO_GPU_MODE XO_MODEL XO_SIZE XO_DATA_DIR XO_DIST_DIR XO_MODEL_DIR XO_DL_MIN_GB"
+_env_keys="XO_PROXY XO_XOLLAMA_VERSION XO_BASE_IMAGE XO_IMAGE XO_CONTAINER XO_PORT XO_WEB_PORT XO_GPU_MODE XO_MODEL XO_SIZE XO_DATA_DIR XO_DIST_DIR XO_MODEL_DIR XO_DL_MIN_GB"
 _env_saved=""
 for _k in ${_env_keys}; do
     if [ -n "${!_k+x}" ]; then
@@ -49,6 +50,7 @@ XO_BASE_IMAGE="${XO_BASE_IMAGE:-docker.1ms.run/pgvector/pgvector:pg16}"
 XO_IMAGE="${XO_IMAGE:-xollama:local}"
 XO_CONTAINER="${XO_CONTAINER:-xollama}"
 XO_PORT="${XO_PORT:-22434}"
+XO_WEB_PORT="${XO_WEB_PORT:-22435}"
 XO_GPU_MODE="${XO_GPU_MODE:-auto}"
 XO_MODEL="${XO_MODEL:-mannix/z-image:turbo}"
 XO_SIZE="${XO_SIZE:-1024x1024}"
@@ -73,6 +75,10 @@ container_up() {
 
 api_alive() {
     curl -s --max-time 3 "${API}/api/version" >/dev/null 2>&1
+}
+
+web_page_up() {
+    curl -s --max-time 2 "http://localhost:${XO_WEB_PORT}" 2>/dev/null | grep -q "xollama"
 }
 
 disk_free_gb() {
@@ -275,6 +281,11 @@ except Exception:
     if have nvidia-smi; then
         nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader 2>/dev/null | head -n1 | xargs -I{} echo "  显存: {}"
     fi
+    if web_page_up; then
+        ok "画图前端: http://localhost:${XO_WEB_PORT}"
+    else
+        msg "画图前端: 未运行（./onekey_start.sh web 启动）"
+    fi
     echo "  数据目录: $XO_DATA_DIR（$(du -sh "$XO_DATA_DIR" 2>/dev/null | cut -f1)）"
 }
 
@@ -288,6 +299,7 @@ cmd_url() {
     echo "本机直连:   ${API}"
     echo "其他容器:   http://172.17.0.1:${XO_PORT}（默认 bridge 网关）"
     [ -n "$ip" ] && echo "局域网:     http://${ip}:${XO_PORT}"
+    echo "画图前端:   http://localhost:${XO_WEB_PORT}（./onekey_start.sh web 启动）"
     echo "OpenAI SDK: OpenAI(base_url=\"${API}/v1\", api_key=\"xollama\")"
 }
 
@@ -314,6 +326,58 @@ EOF
     ok "耗时 $((t1 - t0)) 秒"
 }
 
+# ── web / web-stop: 画图前端 ───────────────────────────────────────
+cmd_web() {
+    [ -f "$ROOT/web/index.html" ] || { fail "缺 web/index.html"; return 1; }
+    have python3 || { fail "缺 python3"; return 1; }
+    if web_page_up; then
+        ok "画图前端已在运行，跳过（幂等）: http://localhost:${XO_WEB_PORT}"
+        return 0
+    fi
+    if curl -s --max-time 2 "http://localhost:${XO_WEB_PORT}" >/dev/null 2>&1; then
+        fail "端口 ${XO_WEB_PORT} 被其他进程占用，改 .env 里 XO_WEB_PORT 后重试"; return 1
+    fi
+    mkdir -p "$ROOT/output"
+    msg "启动画图前端（端口 ${XO_WEB_PORT}）..."
+    nohup python3 -m http.server "$XO_WEB_PORT" --bind 0.0.0.0 --directory "$ROOT/web" \
+        >"$ROOT/output/web-server.log" 2>&1 &
+    echo $! > "$ROOT/output/web-server.pid"
+    local i
+    for i in $(seq 1 10); do
+        web_page_up && break
+        sleep 1
+    done
+    if ! web_page_up; then
+        fail "前端 10 秒内未就绪，看日志: output/web-server.log"; return 1
+    fi
+    local ip
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    ok "画图前端就绪:"
+    echo "  本机:   http://localhost:${XO_WEB_PORT}"
+    [ -n "$ip" ] && echo "  局域网: http://${ip}:${XO_WEB_PORT}"
+    echo "  停止:   ./onekey_start.sh web-stop"
+}
+
+cmd_web_stop() {
+    local stopped=0 pidfile="$ROOT/output/web-server.pid"
+    if [ -f "$pidfile" ]; then
+        local pid
+        pid="$(cat "$pidfile" 2>/dev/null || true)"
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            kill "$pid"
+            stopped=1
+            ok "已停止画图前端（pid ${pid}）"
+        fi
+        rm -f "$pidfile"
+    elif web_page_up && have fuser; then
+        # 兜底：手动 python3 起的前端没有 pidfile，确认页面内容后按端口清理
+        fuser -k "${XO_WEB_PORT}/tcp" >/dev/null 2>&1
+        stopped=1
+        ok "已停止端口 ${XO_WEB_PORT} 上的画图前端"
+    fi
+    [ "$stopped" -eq 1 ] || ok "画图前端未在运行，无需停止（幂等）"
+}
+
 # ── 帮助与菜单 ─────────────────────────────────────────────────────
 usage() {
 cat <<EOF
@@ -338,13 +402,18 @@ xollama-z-image 一键运维
 验证:
   test-gen [prompt] 出图自检（保存到 output/）
 
+前端:
+  web               启动画图前端（后台，幂等；XO_WEB_PORT 默认 22435）
+  web-stop          停止画图前端
+
 其他:
   help              本帮助
 
 环境变量（可入 .env，复制 .env.example 后按机器修改）:
   XO_PROXY=http://127.0.0.1:7897      下载代理（空串=直连）
   XO_XOLLAMA_VERSION=v0.40.19-xollama.1   钉死的运行时版本
-  XO_PORT=22434                       宿主端口
+  XO_PORT=22434                       宿主端口（生图 API）
+  XO_WEB_PORT=22435                   画图前端端口
   XO_GPU_MODE=auto                    GPU 透传: auto|cdi|gpus|manual|none
   XO_DL_MIN_GB=20                     磁盘预检下限（GB）
 EOF
@@ -358,11 +427,12 @@ cmd_menu() {
     while true; do
         echo
         echo "═══ xollama-z-image ═══"
-        echo " 1) 环境体检        5) 重启服务"
-        echo " 2) 全量部署        6) 状态一览"
-        echo " 3) 启动服务        7) 跟踪日志"
-        echo " 4) 停止服务        8) 出图自检"
-        echo " 9) 接入地址        0) 帮助    q) 退出"
+        echo " 1) 环境体检        6) 状态一览"
+        echo " 2) 全量部署        7) 跟踪日志"
+        echo " 3) 启动服务        8) 出图自检"
+        echo " 4) 停止服务        9) 画图前端"
+        echo " 5) 重启服务        0) 接入地址"
+        echo " h) 帮助            q) 退出"
         read -r -p "选择: " choice
         case "$choice" in
             1) cmd_doctor || true ;;
@@ -373,8 +443,9 @@ cmd_menu() {
             6) cmd_status ;;
             7) cmd_logs || true ;;
             8) cmd_test_gen || true ;;
-            9) cmd_url ;;
-            0) usage ;;
+            9) cmd_web || true ;;
+            0) cmd_url ;;
+            h|H) usage ;;
             q|Q) exit 0 ;;
             *) warn "无效选择" ;;
         esac
@@ -396,6 +467,8 @@ run_cmd() {
         logs)          cmd_logs ;;
         url)           cmd_url ;;
         test-gen)      cmd_test_gen "${2:-}" ;;
+        web)           cmd_web ;;
+        web-stop)      cmd_web_stop ;;
         menu)          cmd_menu ;;
         help|-h|--help) usage ;;
         '')

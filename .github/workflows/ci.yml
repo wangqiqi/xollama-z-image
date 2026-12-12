@@ -37,10 +37,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: help 子命令可用
         run: ./onekey_start.sh help | grep -q "一键运维"
+      - name: 前端子命令在帮助中可见
+        run: |
+          ./onekey_start.sh help | grep -q "web-stop"
+          ./onekey_start.sh help | grep -q "XO_WEB_PORT"
       - name: 配置加载（.env 缺省 → 内置默认值）
         run: |
           bash -c 'ONEKEY_NO_EXEC=1 source onekey_start.sh
                    [ "${XO_PORT:-}" = "22434" ] || { echo "默认端口异常: $XO_PORT"; exit 1; }
+                   [ "${XO_WEB_PORT:-}" = "22435" ] || { echo "默认前端端口异常: $XO_WEB_PORT"; exit 1; }
                    [ -n "$XO_XOLLAMA_VERSION" ] || { echo "版本钉死缺失"; exit 1; }'
       - name: 未知命令返回非零
         run: |

@@ -92,6 +92,44 @@ textarea, input[type="text"], input[type="number"] {
 }
 textarea:focus, input:focus { border-color: var(--accent); }
 textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
+.tabs { display: flex; gap: 8px; }
+.tabs button {
+  flex: 1;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-dim);
+  padding: 9px 0;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all .15s;
+}
+.tabs button:hover { border-color: var(--accent); color: var(--text); }
+.tabs button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(108, 140, 255, .1);
+}
+.drop {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font-size: 12px;
+  text-align: center;
+  padding: 18px 10px;
+  cursor: pointer;
+  transition: border-color .15s;
+  position: relative;
+}
+.drop:hover, .drop.dragover { border-color: var(--accent); color: var(--text); }
+.drop img {
+  max-width: 100%;
+  max-height: 150px;
+  border-radius: 6px;
+  display: block;
+  margin: 0 auto;
+}
+.drop .hint { pointer-events: none; }
 .sizes { display: flex; gap: 8px; }
 .sizes button {
   flex: 1;
@@ -251,18 +289,32 @@ input[type="range"] {
 
 <main>
   <aside>
+    <div class="tabs">
+      <button id="tab-t2i" class="active" title="文生图：Z-Image Turbo">🎨 文生图</button>
+      <button id="tab-i2i" title="图生图：FLUX.2 klein">🖌️ 图生图</button>
+    </div>
+
+    <div class="field" id="upload-field" hidden>
+      <label>参考图（点选或拖入，编辑结果保持原图尺寸）</label>
+      <div class="drop" id="drop">
+        <span class="hint" id="drop-hint">拖图片到这里，或点击选择</span>
+        <img id="upload-preview" alt="" hidden>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+
     <div class="field">
-      <label><b>提示词 prompt</b>（中英双语）</label>
+      <label id="prompt-label"><b>提示词 prompt</b>（中英双语）</label>
       <textarea id="prompt" placeholder="例：a lighthouse at dusk, 35mm photograph
 或：霓虹灯下的赛博朋克街道，中文招牌"></textarea>
     </div>
 
-    <div class="field">
+    <div class="field" id="neg-field">
       <label>负向提示词 negative_prompt（可选）</label>
       <input type="text" id="negative" placeholder="blurry, low quality">
     </div>
 
-    <div class="field">
+    <div class="field" id="size-field">
       <label>尺寸</label>
       <div class="sizes" id="sizes">
         <button data-w="512"  data-h="512">512²<sup> ·1s</sup></button>
@@ -271,7 +323,7 @@ input[type="range"] {
       </div>
     </div>
 
-    <div class="field">
+    <div class="field" id="steps-field">
       <label>采样步数 steps（Turbo 8 步即可）</label>
       <div class="slider-row">
         <input type="range" id="steps" min="1" max="32" value="8" step="1">
@@ -279,15 +331,15 @@ input[type="range"] {
       </div>
     </div>
 
-    <div class="field">
-      <label>引导强度 cfg_scale</label>
+    <div class="field" id="cfg-field">
+      <label>引导强度 cfg_scale（Turbo 建议 1~2）</label>
       <div class="slider-row">
-        <input type="range" id="cfg" min="1" max="10" value="4" step="0.5">
-        <output id="cfg-out">4</output>
+        <input type="range" id="cfg" min="1" max="10" value="1" step="0.5">
+        <output id="cfg-out">1</output>
       </div>
     </div>
 
-    <div class="field">
+    <div class="field" id="seed-field">
       <label>seed（留空 = 随机）</label>
       <div class="seed-row">
         <input type="number" id="seed" placeholder="随机">
@@ -319,12 +371,13 @@ input[type="range"] {
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
-const MODEL = "mannix/z-image:turbo";
+const T2I_MODEL = "mannix/z-image:turbo";
+const I2I_MODEL = "mannix/flux2-klein:4b";
 const HIST_MAX = 40;
 
 const apiInput = { value: "http://" + location.hostname + ":22434" };
 const els = {
-  prompt: $("#prompt"), negative: $("#negative"),
+  prompt: $("#prompt"), promptLabel: $("#prompt-label"), negative: $("#negative"),
   steps: $("#steps"), stepsOut: $("#steps-out"),
   cfg: $("#cfg"), cfgOut: $("#cfg-out"),
   seed: $("#seed"), dice: $("#dice"),
@@ -332,11 +385,17 @@ const els = {
   canvas: $("#canvas"), tip: $("#empty-tip"),
   metaBar: $("#meta-bar"), metaInfo: $("#meta-info"),
   history: $("#history"), health: $("#health"), healthText: $("#health-text"),
+  tabT2i: $("#tab-t2i"), tabI2i: $("#tab-i2i"),
+  uploadField: $("#upload-field"), sizeField: $("#size-field"), seedField: $("#seed-field"),
+  stepsField: $("#steps-field"), cfgField: $("#cfg-field"), negField: $("#neg-field"),
+  drop: $("#drop"), dropHint: $("#drop-hint"), preview: $("#upload-preview"), file: $("#file"),
 };
 
-let history = [];   // { url, prompt, negative, seed, steps, cfg, w, h, ms }
+let history = [];   // { url, prompt, negative, seed, steps, cfg, w, h, ms, mode }
 let current = null; // 当前展示的记录
 let busy = false;
+let mode = "t2i";   // t2i | i2i
+let uploadFile = null;
 
 // ── 持久化（不含图片） ──────────────────────────────
 function saveForm() {
@@ -362,6 +421,7 @@ function loadForm() {
 }
 
 // ── 健康检查 ────────────────────────────────────────
+let editModelReady = null; // null=未知，true/false=检测结果
 async function healthCheck() {
   els.health.className = "health";
   els.healthText.textContent = "检测中…";
@@ -370,9 +430,16 @@ async function healthCheck() {
     const j = await r.json();
     els.health.className = "health on";
     els.healthText.textContent = "在线 · v" + (j.version || "?");
+    try {
+      const t = await fetch(apiInput.value + "/api/tags", { signal: AbortSignal.timeout(4000) });
+      const tj = await t.json();
+      editModelReady = (tj.models || []).some((m) => m.name === I2I_MODEL);
+    } catch (_) { editModelReady = false; }
+    els.tabI2i.textContent = editModelReady ? "🖌️ 图生图" : "🖌️ 图生图（未装模型）";
   } catch (_) {
     els.health.className = "health off";
     els.healthText.textContent = "离线 · " + apiInput.value;
+    editModelReady = false;
   }
 }
 
@@ -396,6 +463,46 @@ els.prompt.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) els.gen.click();
 });
 
+// ── 模式切换（文生图 / 图生图） ──────────────────────
+function setMode(m) {
+  mode = m;
+  els.tabT2i.classList.toggle("active", m === "t2i");
+  els.tabI2i.classList.toggle("active", m === "i2i");
+  const edit = m === "i2i";
+  els.uploadField.hidden = !edit;
+  els.sizeField.hidden = edit;   // 编辑结果保持原图尺寸
+  els.seedField.hidden = edit;
+  els.stepsField.hidden = edit;
+  els.cfgField.hidden = edit;
+  els.negField.hidden = edit;
+  els.promptLabel.innerHTML = edit ? "<b>编辑指令 prompt</b>（描述要改什么）" : "<b>提示词 prompt</b>（中英双语）";
+  els.prompt.placeholder = edit
+    ? "例：给主体戴上一顶红色圣诞帽，其余保持不变"
+    : "例：a lighthouse at dusk, 35mm photograph\n或：霓虹灯下的赛博朋克街道，中文招牌";
+}
+els.tabT2i.addEventListener("click", () => setMode("t2i"));
+els.tabI2i.addEventListener("click", () => setMode("i2i"));
+
+// ── 图片上传 ────────────────────────────────────────
+function setFile(f) {
+  if (!f) return;
+  if (!f.type.startsWith("image/")) { setStatus("请选择图片文件", true); return; }
+  uploadFile = f;
+  els.preview.src = URL.createObjectURL(f);
+  els.preview.hidden = false;
+  els.dropHint.hidden = true;
+  setStatus("已选 " + f.name + "（" + (f.size / 1048576).toFixed(1) + " MB）");
+}
+els.drop.addEventListener("click", () => els.file.click());
+els.file.addEventListener("change", () => setFile(els.file.files[0]));
+els.drop.addEventListener("dragover", (e) => { e.preventDefault(); els.drop.classList.add("dragover"); });
+els.drop.addEventListener("dragleave", () => els.drop.classList.remove("dragover"));
+els.drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  els.drop.classList.remove("dragover");
+  setFile(e.dataTransfer.files[0]);
+});
+
 // ── 生成 ────────────────────────────────────────────
 function setStatus(msg, isErr) {
   els.status.textContent = msg || "";
@@ -413,6 +520,12 @@ async function generate() {
   if (busy) return;
   const prompt = els.prompt.value.trim();
   if (!prompt) { setStatus("请先输入提示词", true); els.prompt.focus(); return; }
+  const edit = mode === "i2i";
+  if (edit && !uploadFile) { setStatus("请先上传参考图", true); els.drop.click(); return; }
+  if (edit && editModelReady === false) {
+    setStatus("编辑模型未安装：宿主上跑 ./onekey_start.sh fetch-edit-model（~6.5GB）后刷新本页", true);
+    return;
+  }
 
   busy = true;
   els.gen.disabled = true;
@@ -422,19 +535,32 @@ async function generate() {
   const seed = els.seed.value === "" ? Math.floor(Math.random() * 2147483647) : +els.seed.value;
   const t0 = performance.now();
   try {
-    const r = await fetch(apiInput.value + "/v1/images/generations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        prompt,
-        negative_prompt: els.negative.value.trim(),
-        size: size.w + "x" + size.h,
-        seed,
-        steps: +els.steps.value,
-        cfg_scale: +els.cfg.value,
-      }),
-    });
+    let fetchUrl, fetchOpts;
+    if (edit) {
+      // 图生图：multipart /v1/images/edits（FLUX.2 klein，结果保持原图尺寸）
+      const fd = new FormData();
+      fd.append("model", I2I_MODEL);
+      fd.append("prompt", prompt);
+      fd.append("image", uploadFile);
+      fetchUrl = "/v1/images/edits";
+      fetchOpts = { method: "POST", body: fd };
+    } else {
+      fetchUrl = "/v1/images/generations";
+      fetchOpts = {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: T2I_MODEL,
+          prompt,
+          negative_prompt: els.negative.value.trim(),
+          size: size.w + "x" + size.h,
+          seed,
+          steps: +els.steps.value,
+          cfg_scale: +els.cfg.value,
+        }),
+      };
+    }
+    const r = await fetch(apiInput.value + fetchUrl, fetchOpts);
     const ms = Math.round(performance.now() - t0);
     if (!r.ok) {
       let detail = r.status + " " + r.statusText;
@@ -446,7 +572,9 @@ async function generate() {
     if (!b64) throw new Error("响应中没有图片数据");
     const url = b64.startsWith("data:") || b64.startsWith("http") ? b64 : "data:image/png;base64," + b64;
 
-    const rec = { url, prompt, negative: els.negative.value.trim(), seed, steps: +els.steps.value, cfg: +els.cfg.value, w: size.w, h: size.h, ms };
+    const rec = edit
+      ? { url, prompt, mode, model: I2I_MODEL, ms }
+      : { url, prompt, negative: els.negative.value.trim(), seed, steps: +els.steps.value, cfg: +els.cfg.value, w: size.w, h: size.h, ms, mode, model: T2I_MODEL };
     history.unshift(rec);
     if (history.length > HIST_MAX) history.pop();
     show(rec);
@@ -473,9 +601,10 @@ function show(rec) {
   els.canvas.appendChild(img);
   els.tip.hidden = true;
 
-  els.metaInfo.textContent =
-    rec.w + "×" + rec.h + " · seed " + rec.seed + " · steps " + rec.steps +
-    " · cfg " + rec.cfg + " · " + (rec.ms / 1000).toFixed(1) + "s";
+  els.metaInfo.textContent = rec.mode === "i2i"
+    ? "图生图 · " + rec.model.replace("mannix/", "") + " · " + (rec.ms / 1000).toFixed(1) + "s"
+    : rec.w + "×" + rec.h + " · seed " + rec.seed + " · steps " + rec.steps +
+      " · cfg " + rec.cfg + " · " + (rec.ms / 1000).toFixed(1) + "s";
   els.metaBar.hidden = false;
 
   document.querySelectorAll(".thumb").forEach((t) =>
@@ -502,15 +631,18 @@ $("#download").addEventListener("click", () => {
   if (!current) return;
   const a = document.createElement("a");
   a.href = current.url;
-  a.download = "zimage_" + current.seed + "_" + current.w + "x" + current.h + ".png";
+  a.download = (current.mode === "i2i" ? "zedit_" : "zimage_") +
+    (current.seed || Date.now()) + (current.w ? "_" + current.w + "x" + current.h : "") + ".png";
   a.click();
 });
 $("#copy-meta").addEventListener("click", () => {
   if (!current) return;
-  const { prompt, negative, seed, steps, cfg, w, h } = current;
-  navigator.clipboard.writeText(JSON.stringify(
-    { model: MODEL, prompt, negative_prompt: negative, size: w + "x" + h, seed, steps, cfg_scale: cfg },
-    null, 2)).then(() => setStatus("✓ 参数已复制到剪贴板"));
+  const { prompt, negative, seed, steps, cfg, w, h, mode, model } = current;
+  const payload = mode === "i2i"
+    ? { endpoint: "/v1/images/edits", model, prompt }
+    : { model, prompt, negative_prompt: negative, size: w + "x" + h, seed, steps, cfg_scale: cfg };
+  navigator.clipboard.writeText(JSON.stringify(payload, null, 2))
+    .then(() => setStatus("✓ 参数已复制到剪贴板"));
 });
 
 loadForm();

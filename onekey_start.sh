@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # xollama-z-image 一键运维入口：环境体检 / 全量部署 / 服务启停 / 出图自检 / 画图前端
-# 用法: ./onekey_start.sh [doctor|deploy|fetch-runtime|fetch-model|assemble|build-image|
+# 用法: ./onekey_start.sh [doctor|deploy|fetch-runtime|fetch-model|fetch-edit-model|assemble|build-image|
 #                           start|stop|restart|status|logs|test-gen|url|
 #                           web|web-stop|help]
 #       无参数进入交互菜单
@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 # ── 配置：.env（gitignored，机器本地）→ 环境变量覆盖；tracked 文件零字面路径 ──
-_env_keys="XO_PROXY XO_XOLLAMA_VERSION XO_BASE_IMAGE XO_IMAGE XO_CONTAINER XO_PORT XO_WEB_PORT XO_GPU_MODE XO_MODEL XO_SIZE XO_DATA_DIR XO_DIST_DIR XO_MODEL_DIR XO_DL_MIN_GB"
+_env_keys="XO_PROXY XO_XOLLAMA_VERSION XO_BASE_IMAGE XO_IMAGE XO_CONTAINER XO_PORT XO_WEB_PORT XO_GPU_MODE XO_MODEL XO_EDIT_MODEL XO_SIZE XO_DATA_DIR XO_DIST_DIR XO_MODEL_DIR XO_DL_MIN_GB"
 _env_saved=""
 for _k in ${_env_keys}; do
     if [ -n "${!_k+x}" ]; then
@@ -53,11 +53,12 @@ XO_PORT="${XO_PORT:-22434}"
 XO_WEB_PORT="${XO_WEB_PORT:-22435}"
 XO_GPU_MODE="${XO_GPU_MODE:-auto}"
 XO_MODEL="${XO_MODEL:-mannix/z-image:turbo}"
+XO_EDIT_MODEL="${XO_EDIT_MODEL:-mannix/flux2-klein:4b}"
 XO_SIZE="${XO_SIZE:-1024x1024}"
 XO_DATA_DIR="${XO_DATA_DIR:-${ROOT}/ollama-data}"
 XO_DIST_DIR="${XO_DIST_DIR:-${ROOT}/dist}"
 XO_MODEL_DIR="${XO_MODEL_DIR:-${ROOT}/model-files}"
-XO_DL_MIN_GB="${XO_DL_MIN_GB:-20}"
+XO_DL_MIN_GB="${XO_DL_MIN_GB:-27}"
 XO_MANIFEST="${ROOT}/manifests/z-image-turbo.manifest.json"
 
 API="http://localhost:${XO_PORT}"
@@ -164,24 +165,33 @@ cmd_doctor() {
     fi
 }
 
-# ── deploy: 全量部署（幂等四部曲）──
+# ── deploy: 全量部署（幂等五部曲）──
 cmd_deploy() {
     local free
     free="$(disk_free_gb)"
     [ "${free:-0}" -ge "$XO_DL_MIN_GB" ] || { fail "磁盘仅剩 ${free}GB，需 ≥ ${XO_DL_MIN_GB}GB"; return 1; }
 
-    msg "── 第 1/4 步: 下载运行时 ──"
+    msg "── 第 1/5 步: 下载运行时 ──"
     bash "$ROOT/scripts/fetch_runtime.sh" "$XO_DIST_DIR" "$XO_XOLLAMA_VERSION" "$XO_PROXY"
 
-    msg "── 第 2/4 步: 下载模型 ──"
+    msg "── 第 2/5 步: 下载模型 ──"
     mkdir -p "${XO_DATA_DIR}/models/blobs"
     bash "$ROOT/scripts/fetch_model.sh" "$XO_MODEL_DIR" "$XO_MANIFEST" "${XO_DATA_DIR}/models/blobs" "$XO_PROXY"
 
-    msg "── 第 3/4 步: 装配模型 ──"
+    msg "── 第 3/5 步: 装配模型 ──"
     bash "$ROOT/scripts/assemble_model.sh" "$XO_MODEL_DIR" "$XO_MANIFEST" "$XO_DATA_DIR"
 
-    msg "── 第 4/4 步: 构建镜像 ──"
+    msg "── 第 4/5 步: 构建镜像 ──"
     cmd_build_image
+
+    if [ -n "$XO_EDIT_MODEL" ]; then
+        msg "── 第 5/5 步: 下载图生图编辑模型（~6.5GB，可 .env 设 XO_EDIT_MODEL= 跳过）──"
+        bash "$ROOT/scripts/fetch_edit_model.sh" \
+            "$XO_MODEL_DIR" "${XO_DATA_DIR}/models/blobs" "${XO_DATA_DIR}/models/manifests" \
+            "$XO_PROXY"
+    else
+        msg "── 第 5/5 步: 跳过编辑模型（XO_EDIT_MODEL 为空）──"
+    fi
 
     ok "全量部署完成，执行 ./onekey_start.sh start 启动"
 }
@@ -388,6 +398,7 @@ xollama-z-image 一键运维
   deploy            全量部署（下载运行时→模型→装配→构建镜像，幂等跳过已完成）
   fetch-runtime     仅下载运行时包（GitHub Release，代理+断点续传）
   fetch-model       仅下载模型（ModelScope/ollama.com，sha256 校验）
+  fetch-edit-model  仅下载图生图编辑模型（registry.ollama.ai 分片并行，~6.5GB）
   assemble          仅装配模型（硬链接 blob + manifest）
   build-image       仅构建本地镜像
 
@@ -415,7 +426,8 @@ xollama-z-image 一键运维
   XO_PORT=22434                       宿主端口（生图 API）
   XO_WEB_PORT=22435                   画图前端端口
   XO_GPU_MODE=auto                    GPU 透传: auto|cdi|gpus|manual|none
-  XO_DL_MIN_GB=20                     磁盘预检下限（GB）
+  XO_EDIT_MODEL=mannix/flux2-klein:4b 图生图编辑模型（设为空跳过下载）
+  XO_DL_MIN_GB=27                     磁盘预检下限（GB，含编辑模型）
 EOF
 }
 
@@ -458,6 +470,11 @@ run_cmd() {
         deploy)        cmd_deploy ;;
         fetch-runtime) bash "$ROOT/scripts/fetch_runtime.sh" "$XO_DIST_DIR" "$XO_XOLLAMA_VERSION" "$XO_PROXY" ;;
         fetch-model)   mkdir -p "${XO_DATA_DIR}/models/blobs"; bash "$ROOT/scripts/fetch_model.sh" "$XO_MODEL_DIR" "$XO_MANIFEST" "${XO_DATA_DIR}/models/blobs" "$XO_PROXY" ;;
+        fetch-edit-model)
+            [ -n "$XO_EDIT_MODEL" ] || { fail "XO_EDIT_MODEL 未配置（.env 里设为空即永久跳过）"; return 1; }
+            bash "$ROOT/scripts/fetch_edit_model.sh" \
+                "$XO_MODEL_DIR" "${XO_DATA_DIR}/models/blobs" "${XO_DATA_DIR}/models/manifests" \
+                "$XO_PROXY" ;;
         assemble)      bash "$ROOT/scripts/assemble_model.sh" "$XO_MODEL_DIR" "$XO_MANIFEST" "$XO_DATA_DIR" ;;
         build-image)   cmd_build_image ;;
         start)         cmd_start ;;

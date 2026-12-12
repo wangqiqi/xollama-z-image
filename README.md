@@ -36,6 +36,7 @@
 - 🔁 **幂等部署**：下载/校验/装配/构建四部曲，每步可重入，克隆仓库即可在新机器复现
 - 🇨🇳 **国内网络友好**：模型走 ModelScope 加速、GitHub 经代理断点续传、Docker 镜像源全被墙也有本地构建兜底（[踩坑实录](docs/TROUBLESHOOTING.md)）
 - 🩺 **自检内建**：`doctor` 环境体检（含驱动一致性检测）、`test-gen` 出图自检、CI 三岗静态检查
+- 🖼️ **画图前端**：可选的单文件 Web UI（[web/index.html](web/index.html)），零依赖离线可用，点选参数直接出图、seed 复现、一键下载
 - 📦 **附加能力**：同引擎还支持图片编辑 / TTS / 语音转写 / 文生视频（[API 文档](docs/API.md)）
 
 ## 🚀 快速开始
@@ -59,6 +60,13 @@ cp .env.example .env          # 按机器修改（代理/端口/GPU 模式）
 curl http://localhost:22434/v1/images/generations \
   -H "Content-Type: application/json" \
   -d '{"model": "mannix/z-image:turbo", "prompt": "a lighthouse at dusk", "size": "1024x1024"}'
+```
+
+不想写代码？起一个本地画图前端（可选）：
+
+```bash
+python3 -m http.server 22435 --directory web
+# 浏览器打开 http://localhost:22435 —— 填提示词、点「生成」即可
 ```
 
 ## 🎛️ onekey 命令一览

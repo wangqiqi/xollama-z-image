@@ -90,7 +90,17 @@ docker run --device /dev/nvidia0 --device /dev/nvidiactl --device /dev/nvidia-uv
 - ollama manifest 里 **layers 有 4 项**：3 个大文件 + 1 个模型定义 JSON（`application/vnd.ollama.image.json`），别漏掉；另有独立的 config blob。缺任何一个 `xollama` 都拒绝加载
 - 装好后用 `GET /api/tags` 验证，capabilities 应含 `image_generation`（`xollama list` 是客户端命令，连不上服务端会误导）
 
-## 7. 常用排障命令速查
+## 7. 图生图（/v1/images/edits）：z-image 崩溃、TLS 拦截、单连接限速
+
+**现象一：`POST /v1/images/edits` 对 `mannix/z-image:turbo` 稳定 502。** `/api/tags` 给 z-image 标了 `image_edit` 能力，但真调 edits 时容器日志显示进入 `z_image_omni` preset 的 EDIT 模式，在 qwen3 conditioner 阶段 media engine 直接崩溃（EOF，端口还会变号——进程被拉起过）。结论：**能力标注 ≠ 实际可用**，编辑要用专门的模型 `mannix/flux2-klein:4b`（上游文档确认的 reference-edit 模型，4090 上 1024² 峰值显存 ~14GiB）。
+
+**现象二：容器内 `xollama pull mannix/flux2-klein:4b` 报 `x509: certificate signed by unknown authority`。** registry.ollama.ai 国内直连被 TLS 拦截；且 `docker exec -e HTTPS_PROXY=...` 无效——pull 由容器内常驻服务进程执行，环境变量传不进去。
+
+**现象三：registry.ollama.ai 走代理也只有 0.1~16MB/s 且极不稳定（高并发会被代理限速回落）。** 最终方案是**三源国内策略**（`scripts/fetch_edit_model.sh`）：主权重走 ModelScope 的 unsloth 官方镜像（直连 20-40MB/s，240MB×12 分片）；VAE 走 ollama.com（直连 8 分片，bit-exact 官方 digest）； mannix 私有转换的主权重 blob 拿不到 bit-exact，改为**自造 manifest**——引擎配置 `xollama.json` 把 model digest 指向 ModelScope 文件，VAE/encoder 保持官方 digest（encoder 与 z-image 同 blob 直接复用）。装配后 `/api/tags` 正常、引擎加载实测通过。
+
+⚠️ 分片续传的两个坑：curl 必须带 `--speed-limit/--speed-time` 防挂死（曾因缺超时导致 3 连接挂死拖垮整体）；`.rest` 续传片必须精确校验等于缺失区间再 append（否则残留数据污染分片触发重置）。manifest 必须在全部 blob 校验通过后才落盘（先落盘会被 `/api/tags` 误报"已装"）。
+
+## 8. 常用排障命令速查
 
 ```bash
 ./onekey_start.sh doctor                      # 一键体检（含驱动一致性）

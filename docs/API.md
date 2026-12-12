@@ -51,11 +51,24 @@ open("out.png", "wb").write(base64.b64decode(resp.data[0].b64_json))
 | `negative_prompt` | 空 | 负向提示词 |
 | `response_format` | `b64_json` | 默认返回 base64 |
 
+### 图生图编辑（/v1/images/edits）
+
+```bash
+curl http://localhost:22434/v1/images/edits \
+  -F "model=mannix/flux2-klein:4b" \
+  -F "image=@input.png" \
+  -F "prompt=给主体戴上一顶红色圣诞帽，其余保持不变"
+```
+
+- **模型必须用 `mannix/flux2-klein:4b`**：z-image:turbo 虽被 `/api/tags` 标注 `image_edit`，但编辑路径有引擎 bug 会 502 崩溃（详见 [TROUBLESHOOTING 第 7 节](TROUBLESHOOTING.md#7-图生图v1imageseditsz-image-崩溃tls-拦截单连接限速)）
+- multipart：`image[]`（一张或多张参考图）+ `prompt` 编辑指令；不传 `size` 时结果保持第一张参考图尺寸
+- 前端「图生图」tab 已封装此端点；模型由 `./onekey_start.sh fetch-edit-model` 拉取（~6.5GB）
+
 ## 其他媒体接口（同一进程，opencoti 引擎）
 
 | 端点 | 用途 |
 |---|---|
-| `POST /v1/images/edits` | 图片编辑（multipart：`image[]` + `prompt`，可带 mask） |
+| `POST /v1/images/edits` | 图生图编辑（见上方专节，模型用 flux2-klein） |
 | `POST /v1/audio/speech` | TTS（另需 `xollama pull` 对应模型） |
 | `POST /v1/audio/transcriptions` | 语音转写 |
 | `POST /v1/videos`（任务式） | 文生视频，轮询 `GET /v1/videos/{id}` |

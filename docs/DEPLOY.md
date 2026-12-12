@@ -59,6 +59,15 @@ ollama-data/
 
 装配后 `GET /api/tags` 即可看到 `mannix/z-image:turbo`，capabilities 含 `image_generation`。
 
+### 4. `fetch-edit-model` — 下载图生图编辑模型（~6.5GB）
+
+图生图（`POST /v1/images/edits`）由 **FLUX.2 klein** 专责：z-image:turbo 虽标注 `image_edit` 能力，但编辑路径会崩引擎（详见 [TROUBLESHOOTING 第 7 节](TROUBLESHOOTING.md#7-图生图v1imageseditsz-image-崩溃tls-拦截单连接限速)）。
+
+- **三源国内策略**：主权重走 ModelScope（unsloth 官方镜像，直连 20-40MB/s）；VAE 走 ollama.com（直连 8 分片）；registry.ollama.ai 因 TLS 拦截 + 限速被绕开
+- **自造 manifest**：ModelScope 的 Q8_0 与 mannix 官方 blob 非 bit-exact，脚本本地生成引擎配置（`xollama.json` 引用 ModelScope 文件 digest），装配后 `/api/tags` 正常、引擎实测通过
+- 完整性：全文件 sha256 校验；幂等：blob 已存在且匹配 → 跳过；`.env` 里 `XO_EDIT_MODEL=` 设空可跳过此步（仅文生图）
+- manifest 落盘 `ollama-data/models/manifests/registry.ollama.ai/mannix/flux2-klein/4b`，`start` 后 `/api/tags` 可见
+
 ### 4. `build-image` — 构建本地镜像
 
 - 基底：`build/Dockerfile` 的 `FROM` 默认 `docker.1ms.run/pgvector/pgvector:pg16`（Debian 12，glibc 2.36 满足 ≥2.28）。任何 Debian 12/Ubuntu 22.04+ 系基底都行，改 `XO_BASE_IMAGE` 即可
@@ -94,6 +103,7 @@ cp .env.example .env   # 然后按机器修改
 | `XO_GPU_MODE` | `auto` | GPU 透传方式 |
 | `XO_BASE_IMAGE` | `docker.1ms.run/pgvector/pgvector:pg16` | Dockerfile 基底 |
 | `XO_MODEL` | `mannix/z-image:turbo` | 生图测试用的模型名 |
+| `XO_EDIT_MODEL` | `mannix/flux2-klein:4b` | 图生图编辑模型（设空跳过下载） |
 
 ## 每日运维
 

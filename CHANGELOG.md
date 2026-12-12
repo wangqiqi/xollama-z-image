@@ -2,6 +2,23 @@
 
 所有显著变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v1.2.0] - 2026-12-12
+
+### 新增
+
+- 🪄 **图生图（image-to-image）**：前端「图生图」tab——上传参考图（点选/拖拽）+ 编辑指令，调 `POST /v1/images/edits` 出图，结果保持原图尺寸
+- 🧩 **编辑模型接入**：`mannix/flux2-klein:4b`（FLUX.2 klein，4B）作为编辑专责模型；**国内三源下载**——主权重走 ModelScope（unsloth 官方镜像直连分片，实测 40MB/s）、VAE 走 ollama.com（直连 8 分片，bit-exact）、自造 manifest 绕开 registry.ollama.ai 的 TLS 拦截与限速；全部 sha256 校验 + 幂等
+- 🔁 **deploy 五部曲**：新增第 5 步下载编辑模型（幂等；`XO_EDIT_MODEL` 设空跳过）；磁盘预检下限上调至 27GB
+- 🩺 **前端模型检测**：健康检查顺带探测编辑模型，未安装时 tab 显示「图生图（未装模型）」并给出安装指引
+
+### 修复
+
+- 🎚️ 画图前端默认引导强度改为最小值 1（Z-Image Turbo 为蒸馏模型，低 cfg 出图更自然），标签标注建议范围 1~2
+
+### 已知问题（已规避）
+
+- `mannix/z-image:turbo` 被 `/api/tags` 标注 `image_edit` 能力，但编辑路径存在引擎 bug（`z_image_omni` preset 下 media engine 崩溃 502），图生图一律走 flux2-klein——详见 TROUBLESHOOTING 第 7 节
+
 ## [v1.1.0] - 2026-12-12
 
 ### 新增
